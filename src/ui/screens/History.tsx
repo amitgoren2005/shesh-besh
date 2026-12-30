@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IconArrowRight, IconPlayerPlay, IconSchool, IconTrash, IconVideo } from '@tabler/icons-react';
 import { LEVEL_NAMES } from '../../engine/types';
-import { deleteGame, listGames } from '../../store/db';
-import type { GameRecord } from '../../store/types';
+import { deleteGame, listGames, listOpponents } from '../../store/db';
+import { gameMode, type GameRecord, type Opponent } from '../../store/types';
 import type { Nav } from '../App';
 
 type Filter = 'all' | 'won' | 'lost' | 'paused' | 'stopped' | 'training';
@@ -24,11 +24,17 @@ export function History({ nav }: { nav: Nav }) {
   const [filter, setFilter] = useState<Filter>('all');
   const [sort, setSort] = useState<'date' | 'rating'>('date');
   const [confirm, setConfirm] = useState<GameRecord | null>(null);
+  const [opps, setOpps] = useState<Opponent[]>([]);
+  const [who, setWho] = useState<string>('all'); // 'all' | 'bot' | opponent id
   const load = () => listGames().then(setGames).catch(() => setGames([]));
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); listOpponents().then(setOpps).catch(() => undefined); }, []);
+  const oppName = (g: GameRecord) => opps.find(o => o.id === g.opponentId)?.name ?? 'יריב';
+  const vs = (g: GameRecord) => gameMode(g) === 'pvp' ? `נגד ${oppName(g)}` : `נגד המחשב · ${LEVEL_NAMES[g.level]}`;
 
   const shown = useMemo(() => {
     let g = games.filter(x => x.name.toLowerCase().includes(q.trim().toLowerCase()));
+    if (who === 'bot') g = g.filter(x => gameMode(x) === 'bot');
+    else if (who !== 'all') g = g.filter(x => x.opponentId === who);
     g = g.filter(x => {
       switch (filter) {
         case 'won': return x.status === 'finished' && x.result?.winner === 'w';
@@ -41,7 +47,7 @@ export function History({ nav }: { nav: Nav }) {
     });
     if (sort === 'rating') g = [...g].sort((a, b) => (a.rating ?? 999) - (b.rating ?? 999));
     return g;
-  }, [games, q, filter, sort]);
+  }, [games, q, filter, sort, who]);
 
   return (
     <div className="screen page">
@@ -56,16 +62,21 @@ export function History({ nav }: { nav: Nav }) {
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
         {FILTERS.map(([f, t]) => <button key={f} className={`u chip ${filter === f ? 'on' : ''}`} style={{ padding: '3px 11px', fontSize: 13 }} onClick={() => setFilter(f)}>{t}</button>)}
+        <select className="field" aria-label="יריב" value={who} onChange={e => setWho(e.target.value)} style={{ width: 150, height: 30, padding: '0 8px', marginInlineStart: 'auto', fontSize: 13 }}>
+          <option value="all">כל היריבים</option>
+          <option value="bot">המחשב</option>
+          {opps.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
       </div>
       <div className="card scroll" style={{ flex: 1 }}>
         {!shown.length && <div className="muted" style={{ padding: 20, textAlign: 'center' }}>{games.length ? 'אין משחקים שמתאימים לחיפוש.' : 'עוד לא שיחקת. התחל משחק חדש מהמסך הראשי.'}</div>}
         {shown.map(g => {
-          const tag = resultTag(g), resumable = (g.status === 'paused' || g.status === 'active') && !!g.live;
+          const tag = resultTag(g), resumable = g.status === 'paused' || g.status === 'active';
           return (
             <div key={g.id} className="row">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14.5, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{g.name}</div>
-                <div className="muted" style={{ fontSize: 12 }}>{new Date(g.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })} · {LEVEL_NAMES[g.level]} · {g.turns.length} מהלכים</div>
+                <div className="muted" style={{ fontSize: 12 }}>{vs(g)} · {new Date(g.createdAt).toLocaleString('he-IL', { dateStyle: 'short', timeStyle: 'short' })} · {g.turns.length} מהלכים</div>
               </div>
               {g.training && <IconSchool size={16} className="muted" aria-label="מצב אימון" />}
               <span className={`tag ${tag.cls}`}>{tag.text}</span>

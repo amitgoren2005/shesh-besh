@@ -2,15 +2,15 @@ import { engine } from '../engine/client';
 import type { Level } from '../engine/types';
 import { saveGame } from '../store/db';
 import { getSettings, speedFactor } from '../store/settings';
-import type { GameRecord, TurnRecord } from '../store/types';
+import { gameMode, type GameRecord, type TurnRecord } from '../store/types';
 import { buildAnalysis, performanceRating, type MoveAnalysis } from '../training/analysis';
 import { sound } from '../ui/sound';
 import {
-  applyStep, applySteps, destinations, hasWon, initialPosition, movableFroms, notation, posKey,
+  applyStep, applySteps, destinations, hasWon, initialPosition, movableFroms, notation, other, posKey,
   turnComplete, turnOptions, winResult, type Dest, type Position, type Side, type Step, type TurnOptions,
 } from './rules';
 
-export type Phase = 'opening' | 'rolling' | 'human' | 'analyzing' | 'review' | 'demo' | 'bot' | 'over';
+export type Phase = 'opening' | 'await-roll' | 'rolling' | 'human' | 'analyzing' | 'review' | 'demo' | 'bot' | 'over';
 
 export interface DieView { v: number; used: boolean }
 
@@ -22,6 +22,7 @@ export interface Snapshot {
   diceSide: Side;
   rollFaces: [number, number] | null;
   opening: { w: number; b: number; winner: Side | null; tie: boolean } | null;
+  /** Board coordinates (white's numbering 1..24, 25 = bar, 0 = off) for the side on turn. */
   selected: number | null;
   dests: Dest[];
   movable: number[];
@@ -32,7 +33,7 @@ export interface Snapshot {
   demo: { which: 'best' | 'mine'; from: Position; steps: Step[]; nonce: number } | null;
   paused: boolean;
   thinking: boolean;
-  toast: { text: string; n: number } | null;
+  toast: { text: string; n: number; side: Side } | null;
   record: GameRecord;
 }
 
@@ -78,13 +79,18 @@ export class Game {
     this.snap = this.build();
   }
 
-  static create(name: string, level: Level, training: boolean): Game {
+  static create(name: string, level: Level, training: boolean, opponentId?: string): Game {
     const now = Date.now();
+    const pvp = !!opponentId;
     return new Game({
-      id: newId(), name: name || defaultGameName(), createdAt: now, updatedAt: now, level, training,
+      id: newId(), name: name || defaultGameName(), mode: pvp ? 'pvp' : 'bot', opponentId,
+      createdAt: now, updatedAt: now, level, training: pvp ? false : training,
       status: 'active', openingRolls: [], starter: null, turns: [], live: null,
     });
   }
+
+  /** Two players on one phone: both sides are human, no engine involved. */
+  get pvp() { return gameMode(this.rec) === 'pvp'; }
   static resume(rec: GameRecord): Game {
     return new Game({ ...structuredClone(rec), status: 'active' });
   }
@@ -93,6 +99,9 @@ export class Game {
   subscribe = (f: () => void) => { this.subs.add(f); return () => { this.subs.delete(f); }; };
   getSnapshot = () => this.snap;
 
+  /** Side-relative point -> board (white) numbering. Bar (25) and off (0) are per side. */
+  private abs(p: number) { return this.turn === 'b' && p >= 1 && p <= 24 ? 25 - p : p; }
+
   private build(): Snapshot {
     const human = this.phase === 'human';
     const dice: DieView[] = [];
@@ -100,7 +109,7 @@ export class Game {
       const [a, b] = this.diceVals;
       const vals = a === b ? [a, a, a, a] : [a, b];
       const usedCount = new Map<number, number>();
-      if (this.diceSide === 'w' && this.phase === 'human') for (const s of this.played) usedCount.set(s.die, (usedCount.get(s.die) ?? 0) + 1);
+      if (this.phase === 'human') for (const s of this.played) usedCount.set(s.die, (usedCount.get(s.die) ?? 0) + 1);
       for (const v of vals) {
         const u = usedCount.get(v) ?? 0;
         dice.push({ v, used: u > 0 });
@@ -110,9 +119,9 @@ export class Game {
     return {
       pos: this.pos, phase: this.phase, turn: this.turn, dice, diceSide: this.diceSide,
       rollFaces: this.rollFaces, opening: this.opening,
-      selected: human ? this.sel : null,
-      dests: human && this.sel != null && this.opts ? destinations(this.opts, this.played, this.sel) : [],
-      movable: human && this.opts ? movableFroms(this.opts, this.played) : [],
+      selected: human && this.sel != null ? this.abs(this.sel) : null,
+      dests: human && this.sel != null && this.opts ? destinations(this.opts, this.played, this.sel).map(d => ({ ...d, to: this.abs(d.to) })) : [],
+      movable: human && this.opts ? movableFroms(this.opts, this.played).map(p => this.abs(p)) : [],
       canDone: human && !!this.opts && turnComplete(this.opts, this.played),
       canUndo: human && this.played.length > 0,
       lastBot: this.lastBot, review: this.review, demo: this.demo, paused: this.paused,
@@ -120,7 +129,7 @@ export class Game {
     };
   }
   private emit() { this.snap = this.build(); this.subs.forEach(f => f()); }
-  private toast(text: string) { this.toastMsg = { text, n: (this.toastMsg?.n ?? 0) + 1 }; }
+  private toast(text: string, side: Side = 'w') { this.toastMsg = { text, n: (this.toastMsg?.n ?? 0) + 1, side }; }
 
   private save() {
     this.rec.updatedAt = Date.now();
@@ -144,6 +153,7 @@ export class Game {
     const live = this.rec.live;
     this.run(async () => {
       if (!live) return this.openingRoll();
+      if (this.pvp) return live.dice ? this.humanTurn(live.dice, live.toMove) : this.awaitRoll(live.toMove);
       if (live.toMove === 'w') return live.dice ? this.humanTurn(live.dice) : this.rollHuman();
       return this.botTurn(live.dice ?? undefined);
     });
@@ -174,8 +184,14 @@ export class Game {
       this.opening = null;
       this.rec.starter = winner;
       // House rule: the starter rolls two fresh dice for the first move.
-      return winner === 'w' ? this.rollHuman() : this.botTurn();
+      return this.nextTurn(winner);
     }
+  }
+
+  /** Hand the turn to `side`: the bot plays, or a human rolls (automatically vs the bot, by tapping in pvp). */
+  private nextTurn(side: Side): Promise<void> {
+    if (this.pvp) return this.awaitRoll(side);
+    return side === 'w' ? this.rollHuman() : this.botTurn();
   }
 
   private async rollHuman() {
@@ -183,40 +199,59 @@ export class Game {
     await this.humanTurn([rnd(), rnd()]);
   }
 
-  private async humanTurn(dice: [number, number]) {
-    this.turn = 'w'; this.diceSide = 'w'; this.diceVals = dice;
-    this.opts = turnOptions(this.pos, 'w', dice[0], dice[1]);
+  private async awaitRoll(side: Side) {
+    this.turn = side; this.diceSide = side; this.diceVals = null; this.opts = null; this.played = []; this.sel = null;
+    this.rec.live = { pos: this.pos, toMove: side, dice: null };
+    this.save();
+    this.phase = 'await-roll';
+    this.emit();
+  }
+
+  /** Two-player mode: the player on turn taps to roll. */
+  roll() {
+    if (this.phase !== 'await-roll') return;
+    const side = this.turn;
+    this.run(async () => {
+      await this.rollAnim(side);
+      await this.humanTurn([rnd(), rnd()], side);
+    });
+  }
+
+  private async humanTurn(dice: [number, number], side: Side = 'w') {
+    this.turn = side; this.diceSide = side; this.diceVals = dice;
+    this.opts = turnOptions(this.pos, side, dice[0], dice[1]);
     this.played = []; this.turnStart = this.pos; this.sel = null;
-    this.rec.live = { pos: this.pos, toMove: 'w', dice };
+    this.rec.live = { pos: this.pos, toMove: side, dice };
     this.save();
     this.phase = 'human';
     if (this.opts.maxSteps === 0) {
       // Leave the human phase first so Done/taps can't start a second turn while we wait.
       this.opts = null; this.phase = 'bot';
-      this.toast('אין לך מהלך אפשרי'); this.emit();
+      this.toast(side === 'w' ? 'אין לך מהלך אפשרי' : 'אין מהלך אפשרי', side); this.emit();
       await this.wait(1700);
-      this.rec.turns.push({ side: 'w', dice, steps: [], notation: '', before: this.pos, after: this.pos });
-      return this.botTurn();
+      this.rec.turns.push({ side, dice, steps: [], notation: '', before: this.pos, after: this.pos });
+      return this.nextTurn(other(side));
     }
     this.emit();
   }
 
   /** Tap on a point (white's numbering 1..24), 25 = bar, 0 = bear-off tray. */
-  tap(p: number) {
+  tap(boardPoint: number) {
     if (this.phase !== 'human' || !this.opts) return;
+    const p = this.abs(boardPoint); // the mapping is its own inverse
     if (this.sel != null) {
       const d = destinations(this.opts, this.played, this.sel).find(x => x.to === p);
       if (d) { this.play(d.steps); return; }
     }
     const movable = movableFroms(this.opts, this.played);
     if (movable.includes(p)) this.sel = this.sel === p ? null : p;
-    else if (this.sel != null || p !== 0) { this.sel = null; if (p > 0 && this.pos.w[p] > 0) sound.error(); }
+    else if (this.sel != null || p !== 0) { this.sel = null; if (p > 0 && this.pos[this.turn][p] > 0) sound.error(); }
     this.emit();
   }
 
   private play(steps: Step[]) {
     for (const s of steps) {
-      const r = applyStep(this.pos, 'w', s);
+      const r = applyStep(this.pos, this.turn, s);
       this.pos = r.pos;
       this.played.push({ ...s, hit: r.hit });
     }
@@ -234,14 +269,21 @@ export class Game {
   done(): boolean {
     if (this.phase !== 'human' || !this.opts) return false;
     if (!turnComplete(this.opts, this.played)) { this.toast('יש עוד קוביות לשחק'); sound.error(); this.emit(); return false; }
-    const before = this.turnStart, after = this.pos, dice = this.diceVals!;
+    const before = this.turnStart, after = this.pos, dice = this.diceVals!, side = this.turn;
     const steps = this.played.slice();
-    const turn: TurnRecord = { side: 'w', dice, steps, notation: notation(steps), before, after };
+    const turn: TurnRecord = { side, dice, steps, notation: notation(steps), before, after };
     this.rec.turns.push(turn);
     this.sel = null; this.opts = null;
-    const won = hasWon(after, 'w');
-    this.rec.live = won ? null : { pos: after, toMove: 'b', dice: null };
+    const won = hasWon(after, side);
+    this.rec.live = won ? null : { pos: after, toMove: other(side), dice: null };
     this.save();
+
+    if (this.pvp) {
+      // No analysis in two-player games.
+      this.phase = 'bot';
+      this.run(async () => (won ? this.finish(side) : this.nextTurn(other(side))));
+      return true;
+    }
 
     const analysis = this.analyzeTurn(turn);
     const t = this.token;
@@ -330,7 +372,7 @@ export class Game {
     this.rec.live = { pos: this.pos, toMove: 'w', dice: null };
     this.save();
     await this.wait(450, true);
-    return this.rollHuman();
+    return this.nextTurn('w');
   }
 
   private async finish(winner: Side) {
@@ -342,6 +384,7 @@ export class Game {
     sound.win(winner === 'w');
     this.emit();
     this.save();
+    if (this.pvp) { this.rec.rating = null; this.save(); this.emit(); return; }
     await Promise.allSettled(this.pending);
     this.rec.rating = performanceRating(this.rec.turns.filter(t => t.side === 'w').map(t => t.analysis));
     this.save();
@@ -372,6 +415,6 @@ export class Game {
   }
 
   rename(name: string) { this.rec.name = name.trim() || this.rec.name; this.save(); this.emit(); }
-  setTraining(on: boolean) { this.rec.training = on; this.save(); this.emit(); }
+  setTraining(on: boolean) { if (this.pvp) return; this.rec.training = on; this.save(); this.emit(); }
   flush() { return this.saving; }
 }

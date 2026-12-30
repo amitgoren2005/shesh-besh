@@ -15,12 +15,13 @@ export interface Settings {
   speed: Speed;
   lastLevel: Level;
   lastTraining: boolean;
+  lastMode: 'bot' | 'pvp';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   boardTheme: 'emerald-classic', checkerShape: 'flat', diceTheme: 'emerald-classic',
   homeSide: 'right', thresholds: DEFAULT_THRESHOLDS, sound: true, speed: 'normal',
-  lastLevel: 4, lastTraining: true,
+  lastLevel: 4, lastTraining: true, lastMode: 'bot',
 };
 
 const KEY = 'shesh-besh-settings';

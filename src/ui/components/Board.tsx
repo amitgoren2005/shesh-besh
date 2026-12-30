@@ -24,6 +24,12 @@ export interface BoardProps {
   lastBot?: number[];
   ghosts?: { from: Position; steps: Step[]; nonce: number } | null;
   thinking?: boolean;
+  /** Side whose checkers selected/dests/movable refer to (default: white). */
+  activeSide?: Side;
+  /** Two-player table mode: top-row numbers and messages turn toward the opponent. */
+  pvp?: { oppName: string };
+  /** A message on the board, turned toward the player it concerns. */
+  banner?: { text: string; side: Side } | null;
   onTap?: (p: number) => void;
   className?: string;
 }
@@ -52,6 +58,8 @@ export function Board(props: BoardProps) {
   const homeHalfX = boardX + (mirror ? F + HALF / 2 : F + HALF + BARW + HALF / 2);
   const awayHalfX = boardX + (mirror ? F + HALF + BARW + HALF / 2 : F + HALF / 2);
   const count = (side: Side, abs: number) => (side === 'w' ? pos.w[abs] : pos.b[25 - abs]);
+  const active: Side = props.activeSide ?? 'w';
+  const pvp = !!props.pvp;
 
   const els: ReactNode[] = [];
   let k = 0;
@@ -73,7 +81,10 @@ export function Board(props: BoardProps) {
   for (let p = 1; p <= 24; p++) {
     const x = px(p);
     els.push(<PointShape key={key()} T={T} p={p} x={x} fill={p % 2 ? B.pA : B.pB} />);
-    els.push(<text key={key()} x={x} y={isTop(p) ? F - 5 : BH - F + 12} fontSize={8.5} textAnchor="middle" fill={B.num}>{p}</text>);
+    if (pvp && isTop(p)) {
+      // The opponent's own numbering, upright from their side of the table.
+      els.push(<text key={key()} x={x} y={F - 5} fontSize={8.5} textAnchor="middle" fill={B.num} transform={`rotate(180 ${x} ${F - 8})`}>{25 - p}</text>);
+    } else els.push(<text key={key()} x={x} y={isTop(p) ? F - 5 : BH - F + 12} fontSize={8.5} textAnchor="middle" fill={B.num}>{p}</text>);
     if (destSet.has(p)) els.push(<PointShape key={key()} T={T} p={p} x={x} fill={T.hl} hl />);
   }
 
@@ -87,8 +98,8 @@ export function Board(props: BoardProps) {
         const y = cy(p, i, n);
         els.push(<Checker key={key()} T={T} shape={shape} x={x} y={y} dark={side === 'b'} />);
         if (i === n - 1) {
-          if (side === 'w' && props.selected === p) els.push(<circle key={key()} cx={x} cy={y} r={R + 2.5} fill="none" stroke={T.hl} strokeWidth={3} />);
-          else if (side === 'w' && props.selected == null && movable.has(p)) els.push(<circle key={key()} cx={x} cy={y} r={R + 1.5} fill="none" stroke={T.hl} strokeOpacity={.55} strokeWidth={1.5} />);
+          if (side === active && props.selected === p) els.push(<circle key={key()} cx={x} cy={y} r={R + 2.5} fill="none" stroke={T.hl} strokeWidth={3} />);
+          else if (side === active && props.selected == null && movable.has(p)) els.push(<circle key={key()} cx={x} cy={y} r={R + 1.5} fill="none" stroke={T.hl} strokeOpacity={.55} strokeWidth={1.5} />);
           if (side === 'b' && lastBot.has(p)) els.push(<circle key={key()} cx={x} cy={y} r={R + 2} fill="none" stroke={T.hl} strokeWidth={1.6} strokeDasharray="3 2" />);
         }
       }
@@ -96,21 +107,24 @@ export function Board(props: BoardProps) {
     });
   }
   // bar checkers
-  for (let i = 0; i < pos.b[25]; i++) els.push(<Checker key={key()} T={T} shape={shape} x={barX} y={BH / 2 - R - 8 - i * 2 * R * .8} dark />);
-  for (let i = 0; i < pos.w[25]; i++) {
-    const y = BH / 2 + R + 8 + i * 2 * R * .8;
-    els.push(<Checker key={key()} T={T} shape={shape} x={barX} y={y} dark={false} />);
-    if (i === pos.w[25] - 1 && (props.selected === 25 || (props.selected == null && movable.has(25))))
-      els.push(<circle key={key()} cx={barX} cy={y} r={R + 2.5} fill="none" stroke={T.hl} strokeOpacity={props.selected === 25 ? 1 : .55} strokeWidth={props.selected === 25 ? 3 : 1.5} />);
-  }
+  (['b', 'w'] as Side[]).forEach(side => {
+    const n = pos[side][25];
+    for (let i = 0; i < n; i++) {
+      const y = side === 'b' ? BH / 2 - R - 8 - i * 2 * R * .8 : BH / 2 + R + 8 + i * 2 * R * .8;
+      els.push(<Checker key={key()} T={T} shape={shape} x={barX} y={y} dark={side === 'b'} />);
+      if (side === active && i === n - 1 && (props.selected === 25 || (props.selected == null && movable.has(25))))
+        els.push(<circle key={key()} cx={barX} cy={y} r={R + 2.5} fill="none" stroke={T.hl} strokeOpacity={props.selected === 25 ? 1 : .55} strokeWidth={props.selected === 25 ? 3 : 1.5} />);
+    }
+  });
 
   // destination markers
   for (const d of props.dests ?? []) {
     if (d.to === 0) continue;
-    const n = pos.w[d.to], x = px(d.to), y = cy(d.to, Math.min(n, 4), Math.max(n + 1, 1));
+    const n = count(active, d.to), x = px(d.to), y = cy(d.to, Math.min(n, 4), Math.max(n + 1, 1));
     els.push(<g key={key()}>
       <circle cx={x} cy={y} r={R - 1} fill={T.hl} fillOpacity={.28} stroke={T.hl} strokeWidth={2} strokeDasharray="4 3" />
-      <text x={x} y={y + 4.5} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={mix(T.hl, '#000000', .65)}>{d.steps.map(s => s.die).join('+')}</text>
+      <text x={x} y={y + 4.5} fontSize={11.5} fontWeight={700} textAnchor="middle" fill={mix(T.hl, '#000000', .65)}
+        transform={active === 'b' && pvp ? `rotate(180 ${x} ${y})` : undefined}>{d.steps.map(s => s.die).join('+')}</text>
     </g>);
   }
 
@@ -125,10 +139,11 @@ export function Board(props: BoardProps) {
     const o = props.opening;
     els.push(<Die key={key()} s={dieStyle} x={awayHalfX - 15} y={BH / 2 - 15} v={o.b} sz={30} />);
     els.push(<Die key={key()} s={dieStyle} x={homeHalfX - 15} y={BH / 2 - 15} v={o.w} sz={30} />);
-    const label = o.tie ? 'תיקו – מטילים שוב' : o.winner === 'w' ? 'אתה מתחיל' : o.winner === 'b' ? 'המחשב מתחיל' : '';
-    if (label) els.push(<Pill key={key()} x={o.tie ? boardX + BW / 2 : o.winner === 'w' ? homeHalfX : awayHalfX} y={BH / 2 + 21} text={label} />);
+    const label = o.tie ? 'תיקו – מטילים שוב' : o.winner === 'w' ? 'אתה מתחיל' : o.winner === 'b' ? `${props.pvp ? props.pvp.oppName : 'המחשב'} מתחיל` : '';
+    if (label) els.push(<Pill key={key()} x={o.tie ? boardX + BW / 2 : o.winner === 'w' ? homeHalfX : awayHalfX} y={o.winner === 'b' && pvp ? BH / 2 - 41 : BH / 2 + 21} text={label} flip={o.winner === 'b' && pvp} />);
   }
   if (props.thinking) els.push(<Pill key={key()} x={awayHalfX} y={BH / 2 + 21} text="המחשב חושב…" />);
+  if (props.banner) els.push(<Pill key={key()} x={props.banner.side === 'b' ? awayHalfX : homeHalfX} y={BH / 2 - 10} text={props.banner.text} flip={props.banner.side === 'b' && pvp} />);
 
   // ghosts (demonstration): consecutive steps of one checker are merged into one arc
   if (props.ghosts) {
@@ -155,10 +170,17 @@ export function Board(props: BoardProps) {
   els.push(<rect key={key()} x={trayX + 1} y={1} width={TRAY - 2} height={BH - 2} rx={12} fill={B.noFrame ? B.bed : B.frame} stroke={B.frameStroke} strokeWidth={B.frameStroke ? 2 : 0} />);
   els.push(<rect key={key()} x={trayX + 8} y={10} width={TRAY - 16} height={BH / 2 - 16} rx={6} fill={trayInner} />);
   const offHl = destSet.has(0);
-  els.push(<rect key={key()} x={trayX + 8} y={BH / 2 + 6} width={TRAY - 16} height={BH / 2 - 16} rx={6} fill={offHl ? T.hl : trayInner} fillOpacity={offHl ? .45 : 1} stroke={offHl ? T.hl : 'none'} strokeWidth={2} />);
+  const offY = active === 'b' ? 10 : BH / 2 + 6;
+  if (offHl) els.push(<rect key={key()} x={trayX + 8} y={offY} width={TRAY - 16} height={BH / 2 - 16} rx={6} fill={T.hl} fillOpacity={.45} stroke={T.hl} strokeWidth={2} />);
+  else els.push(<rect key={key()} x={trayX + 8} y={BH / 2 + 6} width={TRAY - 16} height={BH / 2 - 16} rx={6} fill={trayInner} />);
+  if (offHl && active === 'w') els.push(<rect key={key()} x={trayX + 8} y={10} width={TRAY - 16} height={BH / 2 - 16} rx={6} fill={trayInner} />);
   for (let i = 0; i < pos.b[0]; i++) els.push(<rect key={key()} x={trayX + 12} y={14 + i * 9.6} width={TRAY - 24} height={7.5} rx={2} fill={B.pA} stroke={B.rimA} strokeOpacity={.5} />);
   for (let i = 0; i < pos.w[0]; i++) els.push(<rect key={key()} x={trayX + 12} y={BH - 22 - i * 9.6} width={TRAY - 24} height={7.5} rx={2} fill={B.pB} stroke={B.rimB} strokeOpacity={.6} />);
-  if (offHl) els.push(<text key={key()} x={trayX + TRAY / 2} y={BH * .75 + 4} fontSize={12} fontWeight={700} textAnchor="middle" fill={mix(T.hl, '#000000', .65)}>{destSet.get(0)!.steps.map(s => s.die).join('+')}</text>);
+  if (offHl) {
+    const ty = active === 'b' ? BH * .25 + 4 : BH * .75 + 4;
+    els.push(<text key={key()} x={trayX + TRAY / 2} y={ty} fontSize={12} fontWeight={700} textAnchor="middle" fill={mix(T.hl, '#000000', .65)}
+      transform={active === 'b' && pvp ? `rotate(180 ${trayX + TRAY / 2} ${ty - 4})` : undefined}>{destSet.get(0)!.steps.map(s => s.die).join('+')}</text>);
+  }
 
   // tap targets
   if (onTap) {
@@ -271,9 +293,9 @@ export function Die({ s, x, y, v, sz, fade }: { s: DiceStyle; x: number; y: numb
   </g>;
 }
 
-function Pill({ x, y, text }: { x: number; y: number; text: string }) {
+function Pill({ x, y, text, flip }: { x: number; y: number; text: string; flip?: boolean }) {
   const w = text.length * 7 + 22;
-  return <g>
+  return <g transform={flip ? `rotate(180 ${x} ${y + 10})` : undefined}>
     <rect x={x - w / 2} y={y} width={w} height={20} rx={10} fill="rgba(5,20,15,.85)" />
     <text x={x} y={y + 14} fontSize={11.5} textAnchor="middle" fill="#fff">{text}</text>
   </g>;

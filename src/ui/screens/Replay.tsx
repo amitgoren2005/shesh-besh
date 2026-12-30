@@ -4,9 +4,9 @@ import {
   IconPlayerTrackNext, IconPlayerTrackPrev,
 } from '@tabler/icons-react';
 import { initialPosition, type Position } from '../../game/rules';
-import { getGame } from '../../store/db';
+import { getGame, listOpponents } from '../../store/db';
 import { useSettings } from '../../store/settings';
-import type { GameRecord } from '../../store/types';
+import { gameMode, type GameRecord } from '../../store/types';
 import { Board } from '../components/Board';
 import { themeById } from '../themes';
 import type { Nav } from '../App';
@@ -20,6 +20,10 @@ export function Replay({ id, nav }: { id: string; nav: Nav }) {
   const [playing, setPlaying] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   useEffect(() => { getGame(id).then(r => setG(r ?? null)).catch(() => setG(null)); }, [id]);
+  const [other, setOther] = useState('המחשב');
+  useEffect(() => {
+    if (g && gameMode(g) === 'pvp') listOpponents().then(os => setOther(os.find(o => o.id === g.opponentId)?.name ?? 'יריב')).catch(() => undefined);
+  }, [g]);
 
   const n = g?.turns.length ?? 0;
   useEffect(() => {
@@ -51,7 +55,7 @@ export function Replay({ id, nav }: { id: string; nav: Nav }) {
         <span className={`tag ${tag.cls}`} style={{ alignSelf: 'flex-start' }}>{tag.text}</span>
         <div className="card" style={{ padding: '6px 8px', fontSize: 13, minHeight: 46 }}>
           {turn ? <>
-            <div className="muted" style={{ fontSize: 11 }}>מהלך {i} מתוך {n} · {turn.side === 'w' ? 'אתה' : 'המחשב'}</div>
+            <div className="muted" style={{ fontSize: 11 }}>מהלך {i} מתוך {n} · {turn.side === 'w' ? 'אתה' : other}</div>
             <div><b dir="ltr">{turn.dice.join('-')}</b> <span dir="ltr">{turn.notation || 'אין מהלך'}</span></div>
           </> : <div className="muted" style={{ fontSize: 12 }}>עמדת הפתיחה</div>}
         </div>
@@ -64,7 +68,7 @@ export function Replay({ id, nav }: { id: string; nav: Nav }) {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5 }}>
                   <span style={{ width: 20, opacity: .7 }}>{k + 1}</span>
                   <span style={{ width: 9, height: 9, borderRadius: 5, display: 'inline-block', background: t.side === 'w' ? theme.bd.pB : theme.bd.pA, border: `1px solid ${t.side === 'w' ? theme.bd.rimB : theme.bd.rimA}` }} />
-                  <span>{t.side === 'w' ? 'אתה' : 'המחשב'}</span>
+                  <span>{t.side === 'w' ? 'אתה' : other}</span>
                   <span dir="ltr" style={{ marginInlineStart: 'auto', fontWeight: 700 }}>{t.dice.join('-')}</span>
                 </div>
                 <div dir="ltr" style={{ fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.notation || '—'}</div>

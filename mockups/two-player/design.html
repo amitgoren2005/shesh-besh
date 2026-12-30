@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shesh-besh: two-player mode and per-opponent statistics</title>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Heebo, -apple-system, sans-serif; color: #1d2b26; font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 21pt; color: #0F4C3A; margin: 0 0 2mm; line-height: 1.2; }
+  .sub { color: #5b6f67; font-size: 10pt; margin-bottom: 6mm; }
+  h2 { font-size: 13.5pt; color: #0F4C3A; margin: 7mm 0 2mm; padding-bottom: 1mm; border-bottom: 1.5px solid #cfe0d8; break-after: avoid; }
+  h3 { font-size: 11pt; margin: 4mm 0 1mm; break-after: avoid; }
+  ul { margin: 1mm 0 2mm; padding-left: 5mm; }
+  li { margin: .6mm 0; }
+  .he { font-weight: 500; unicode-bidi: isolate; }
+  figure { margin: 3mm 0 4mm; break-inside: avoid; }
+  figure img { width: 88%; margin: 0 auto; border-radius: 3mm; border: 1px solid #cfe0d8; display: block; }
+  figcaption { font-size: 9pt; color: #5b6f67; margin: 1.5mm 6% 0; }
+  .summary { background: #eef5f1; border: 1px solid #cfe0d8; border-radius: 3mm; padding: 3mm 5mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.5pt; margin: 2mm 0; }
+  th, td { text-align: left; padding: 1.5mm 2mm; border-bottom: 1px solid #dde8e2; vertical-align: top; }
+  th { color: #0F4C3A; font-weight: 700; }
+  .q { background: #fff8e6; border: 1px solid #f0d58a; border-radius: 3mm; padding: 3mm 5mm; break-inside: avoid; }
+  .pb { break-before: page; }
+  .foot { color: #8a9b94; font-size: 8.5pt; margin-top: 6mm; }
+</style>
+</head>
+<body>
+
+<h1>Two-player mode and statistics by opponent</h1>
+<div class="sub">Shesh-besh backgammon trainer · Design proposal for approval · 30 December 2026</div>
+
+<div class="summary">
+  <b>What's changing</b>
+  <ul>
+    <li><b>Two players, one phone:</b> a new mode for two people on the same phone, with no server or internet needed. The phone lies flat on the table between the two players.</li>
+    <li><b>Opponent's name:</b> the app asks for it when you start a game. You can pick a past opponent or type a new name.</li>
+    <li><b>Statistics by opponent:</b> a new tab in Statistics, <span class="he">מול יריבים</span> (against opponents). It shows your results against each person, and against each level of the computer.</li>
+  </ul>
+  Nothing changes in games against the computer. Training, ratings and today's statistics stay as they are.
+</div>
+
+<h2>1. Two-player game</h2>
+<h3>Seating and board</h3>
+<ul>
+  <li><b>Seats:</b> the two players face each other across the phone's long sides. You're always at the bottom edge with the light checkers; the opponent sits at the top edge with the dark checkers.</li>
+  <li><b>Board:</b> it stays fixed, like a real board. Your home is at your bottom-right; the opponent's home is at their bottom-right, which is the top-left of the screen.</li>
+  <li><b>Point numbers:</b> along each edge, in that player's own numbering, turned to face them.</li>
+</ul>
+<h3>Player strips</h3>
+<ul>
+  <li>The left column is split into two strips, one per player.</li>
+  <li><b>Top strip (opponent):</b> turned 180° so it faces the opponent. It shows their name, pip count, their balance against you, and the <span class="he">הטל</span> (roll), undo and Done buttons.</li>
+  <li><b>Bottom strip (you):</b> your card, plus <b>menu, pause and stop</b>, which appear on your side only, then undo and Done.</li>
+</ul>
+<figure>
+  <img src="game.png">
+  <figcaption>Figure 1 – Your turn. The opponent's strip (top of the left column) is turned to face them. Your strip has the menu, pause and stop buttons. Your checker on 13 is selected, and its landing points for the 6-3 roll are highlighted.</figcaption>
+</figure>
+
+<h3>Turn flow</h3>
+<ul>
+  <li><b>Rolling:</b> the player on roll taps <span class="he">הטל</span> (roll) on their own strip. The dice appear on that player's home half.</li>
+  <li><b>Opening roll:</b> your house rule. Each side rolls one die, the higher one starts, and a tie means both roll again. The starter then rolls two fresh dice for the first move.</li>
+  <li><b>Messages</b> face the player they concern: "<span class="he">דני מתחיל</span>" (Danny starts), "<span class="he">התור של דני – הטל קוביות</span>" (Danny's turn, roll the dice), and "no possible move".</li>
+  <li><b>Unchanged from today:</b> tap-to-move with highlighted landing points, undo until Done, single games, and scoring of 1, 2 for Mars and 3 for Turkish mars.</li>
+  <li><b>Pause and saving:</b> pause, resume and stop work as today, and stopped games aren't counted. The game saves automatically and can be resumed after closing the app.</li>
+  <li><b>No training or analysis</b> in two-player games: no mistake popups, ratings or luck. The engine isn't used.</li>
+</ul>
+<figure>
+  <img src="oppRoll.png">
+  <figcaption>Figure 2 – The opponent's turn. Their strip shows the large yellow roll button, and the message on the board faces them.</figcaption>
+</figure>
+
+<h3>End of game</h3>
+<ul>
+  <li>The result is shown twice, one card facing each player. Each card gives the result from that player's view (win or loss, Mars / Turkish mars, points) and the head-to-head balance.</li>
+  <li>Your card has the buttons: <span class="he">משחק נוסף מול דני</span> (another game against Danny), replay, and home.</li>
+</ul>
+<figure>
+  <img src="over.png">
+  <figcaption>Figure 3 – Game over. The top card faces the opponent; the bottom card, with the buttons, faces you.</figcaption>
+</figure>
+
+<h2>2. Starting a game</h2>
+<ul>
+  <li><b>Mode switch:</b> the new-game dialog gets <span class="he">נגד המחשב</span> (against the computer) / <span class="he">שני שחקנים</span> (two players).</li>
+  <li><b>Choosing the opponent:</b> in two-player mode the dialog shows past opponents, most recent first, plus <span class="he">+ יריב חדש</span> (new opponent) to type a new name. A typed name that matches an existing opponent, ignoring extra spaces, reuses that opponent instead of creating a duplicate.</li>
+  <li><b>Hidden options:</b> the computer level and training mode are hidden in two-player mode. The game name stays optional.</li>
+  <li><b>Labels:</b> on screen you're labeled <span class="he">אתה</span> (you); the opponent is shown by their name.</li>
+</ul>
+<figure>
+  <img src="newgame.png">
+  <figcaption>Figure 4 – New game in two-player mode: pick a past opponent or add a new one.</figcaption>
+</figure>
+
+<h2>3. Statistics: new tab "against opponents"</h2>
+<ul>
+  <li><b>Two tabs:</b> Statistics gets <span class="he">הביצועים שלי</span> (my performance, today's screen, unchanged) and <span class="he">מול יריבים</span> (against opponents).</li>
+  <li><b>Rows:</b> one per human opponent, plus one per computer level you've played.</li>
+  <li><b>Rename or delete:</b> the ⋯ menu on a human opponent offers rename (all their games follow) and delete. Delete asks for confirmation first.</li>
+  <li><b>Counted:</b> finished games only.</li>
+</ul>
+<table>
+  <tr><th>Column</th><th>Meaning</th></tr>
+  <tr><td>Games, wins, losses, win %</td><td>Finished games against this opponent</td></tr>
+  <tr><td>Points balance</td><td>Points won minus points lost (single = 1, Mars = 2, Turkish mars = 3)</td></tr>
+  <tr><td>Mars (mine / theirs)</td><td>How many Mars each side won</td></tr>
+  <tr><td>Turkish mars (mine / theirs)</td><td>How many Turkish mars each side won</td></tr>
+  <tr><td>Last game</td><td>Date of the most recent game</td></tr>
+</table>
+<figure>
+  <img src="stats.png">
+  <figcaption>Figure 5 – Statistics by opponent (sample data), with the rename/delete menu open.</figcaption>
+</figure>
+
+<h2>4. History</h2>
+<ul>
+  <li><b>Mixed in:</b> two-player games appear alongside computer games. Each row says "<span class="he">נגד דני</span>" (against Danny) or "<span class="he">נגד המחשב · אלוף העולם</span>" (against the computer, world class).</li>
+  <li><b>Opponent filter:</b> a new filter shows the games against one opponent.</li>
+  <li><b>Replay</b> works the same for both kinds of game.</li>
+</ul>
+
+<h2>5. Data and backup</h2>
+<ul>
+  <li>Each saved game records its mode (against the computer or two players) and, for two-player games, the opponent. Existing games are marked as games against the computer.</li>
+  <li>Opponents are stored once (name, first and last played), so renaming changes every game at once.</li>
+  <li>Backup export and import include the opponents. Everything stays on the phone.</li>
+</ul>
+
+<h2>6. Not included</h2>
+<ul>
+  <li>Playing over a network or Bluetooth</li>
+  <li>Training, ratings or luck in two-player games</li>
+  <li>Series or matches to N points</li>
+  <li>Choosing seats or colors</li>
+</ul>
+
+<h2>7. Decisions made in the interview</h2>
+<table>
+  <tr><th>Topic</th><th>Decision</th></tr>
+  <tr><td>Seating</td><td>Facing each other, phone flat on the table</td></tr>
+  <tr><td>Seats and colors</td><td>You always at the bottom with the light checkers</td></tr>
+  <tr><td>Training</td><td>None in two-player games</td></tr>
+  <tr><td>Dice</td><td>Tap to roll</td></tr>
+  <tr><td>Opponent name</td><td>Pick from past opponents or type a new one</td></tr>
+  <tr><td>Your name</td><td>Shown as "<span class="he">אתה</span>" (you)</td></tr>
+  <tr><td>Format</td><td>Single games</td></tr>
+  <tr><td>Menu, pause, stop</td><td>Your side only</td></tr>
+  <tr><td>Board numbers</td><td>Each player's own numbering on their edge</td></tr>
+  <tr><td>Messages</td><td>Face the player they concern</td></tr>
+  <tr><td>Statistics</td><td>Wins, losses, win %, points balance; computer included, one row per level</td></tr>
+  <tr><td>Managing opponents</td><td>Rename and delete</td></tr>
+  <tr><td>History</td><td>Mixed in, with an opponent filter</td></tr>
+  <tr><td>Where the new statistics live</td><td>A tab inside Statistics</td></tr>
+</table>
+
+<h2>8. Open questions</h2>
+<div class="q">
+  <ol style="margin:0;padding-left:5mm">
+    <li><b>Far-row numbers:</b> each player sees only the numbers along their own edge, so for the far row you read the opponent's numbers upside down (their 5 is your 20). Is that OK, or should your own small numbers appear on the far row too?</li>
+    <li><b>Deleting an opponent:</b> should it also permanently delete all of their games, or keep the games and just hide the opponent?</li>
+    <li><b>Approval:</b> is the design approved as described?</li>
+  </ol>
+</div>
+
+<div class="foot">Mockups use the default Emerald classic theme and sample data.</div>
+</body>
+</html>

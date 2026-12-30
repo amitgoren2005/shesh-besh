@@ -5,9 +5,11 @@ import {
   IconSettings, IconX, IconPalette, IconVolume, IconGauge,
 } from '@tabler/icons-react';
 import type { Game, Snapshot } from '../../game/controller';
+import type { Side } from '../../game/rules';
+import { IconDice5 } from '@tabler/icons-react';
 import { pipCount } from '../../game/rules';
 import { LEVEL_NAMES } from '../../engine/types';
-import { listGames } from '../../store/db';
+import { listGames, listOpponents } from '../../store/db';
 import { setSettings, useSettings, type Speed } from '../../store/settings';
 import { SEVERITY_LABEL, SEVERITY_LEVEL, ratingLabel, type MoveAnalysis } from '../../training/analysis';
 import { Board } from '../components/Board';
@@ -24,16 +26,25 @@ export function GameScreen({ game, nav }: { game: Game; nav: Nav }) {
   const s = useSettings();
   const theme = themeById(s.boardTheme), dieStyle = themeById(s.diceTheme).die;
   const [modal, setModal] = useState<Modal>(null);
-  const [score, setScore] = useState({ w: 0, b: 0 });
+  const [score, setScore] = useState({ w: 0, b: 0, pts: 0 });
   const [shake, setShake] = useState(0);
+  const [oppName, setOppName] = useState('');
   const rec = snap.record;
+  const pvp = game.pvp;
 
   useEffect(() => {
-    listGames().then(gs => {
-      const f = gs.filter(g => g.status === 'finished' && g.level === rec.level);
-      setScore({ w: f.filter(g => g.result?.winner === 'w').length, b: f.filter(g => g.result?.winner === 'b').length });
+    // Wait for pending saves so a just-finished game is included.
+    game.flush().then(listGames).then(gs => {
+      // Two players: head-to-head against this opponent. Against the bot: this level.
+      const f = gs.filter(g => g.status === 'finished' && (pvp ? g.opponentId === rec.opponentId : (g.mode ?? 'bot') === 'bot' && g.level === rec.level));
+      const pts = f.reduce((a, g) => a + (g.result ? (g.result.winner === 'w' ? g.result.points : -g.result.points) : 0), 0);
+      setScore({ w: f.filter(g => g.result?.winner === 'w').length, b: f.filter(g => g.result?.winner === 'b').length, pts });
     }).catch(() => undefined);
-  }, [rec.level, rec.status]);
+  }, [game, rec.level, rec.status, rec.opponentId, pvp]);
+
+  useEffect(() => {
+    if (pvp) listOpponents().then(os => setOppName(os.find(o => o.id === rec.opponentId)?.name ?? 'היריב')).catch(() => undefined);
+  }, [pvp, rec.opponentId]);
 
   // Returning to this screen resumes a game that was left via the menu or pause overlay.
   useEffect(() => { game.resume(); }, [game]);
@@ -53,13 +64,27 @@ export function GameScreen({ game, nav }: { game: Game; nav: Nav }) {
         <Board
           pos={snap.demo ? snap.demo.from : snap.pos} theme={theme} shape={s.checkerShape} dieStyle={dieStyle} homeSide={s.homeSide}
           dice={snap.dice} diceSide={snap.diceSide} rollFaces={snap.rollFaces} opening={snap.opening}
-          selected={snap.selected} dests={snap.dests} movable={snap.movable} lastBot={snap.turn === 'w' ? snap.lastBot : []}
+          selected={snap.selected} dests={snap.dests} movable={snap.movable} lastBot={!pvp && snap.turn === 'w' ? snap.lastBot : []}
           ghosts={snap.demo} thinking={snap.thinking} onTap={p => game.tap(p)}
+          activeSide={snap.turn} pvp={pvp ? { oppName } : undefined}
+          banner={pvp && snap.phase === 'await-roll' ? { text: snap.turn === 'w' ? 'תורך – הטל קוביות' : `התור של ${oppName} – הטל קוביות`, side: snap.turn } : null}
         />
-        {snap.toast && <div key={snap.toast.n} className="toast">{snap.toast.text}</div>}
+        {snap.toast && <div key={snap.toast.n} className="toast"
+          style={pvp && snap.toast.side === 'b' ? { transform: 'translate(-50%, -50%) rotate(180deg)' } : undefined}>{snap.toast.text}</div>}
         {snap.phase === 'analyzing' && <div className="toast" style={{ animation: 'none', top: 28 }}>מנתח את המהלך…</div>}
       </div>
 
+      {pvp ? (
+        <div className="panel" style={{ gap: 7 }}>
+          <PlayerStrip side="b" snap={snap} game={game} name={oppName} wins={score.b} losses={score.w} pips={pipB} theme={theme} />
+          <PlayerStrip side="w" snap={snap} game={game} name="אתה" wins={score.w} losses={score.b} pips={pipW} theme={theme}
+            controls={<div style={{ display: 'flex', gap: 5 }}>
+              <button className="u ibtn" aria-label="תפריט" onClick={() => openModal('menu')}><IconMenu2 size={18} /></button>
+              <button className="u ibtn" aria-label="השהה" onClick={() => openModal('pause')}><IconPlayerPause size={18} /></button>
+              <button className="u ibtn" aria-label="עצור" onClick={() => setModal('stop')}><IconPlayerStop size={18} /></button>
+            </div>} />
+        </div>
+      ) :
       <div className="panel">
         <div style={{ display: 'flex', gap: 5 }}>
           <button className="u ibtn" aria-label="תפריט" onClick={() => openModal('menu')}><IconMenu2 size={18} /></button>
@@ -91,12 +116,14 @@ export function GameScreen({ game, nav }: { game: Game; nav: Nav }) {
           <IconCheck size={18} />סיימתי
         </button>
         </>}
-      </div>
+      </div>}
 
       {snap.phase === 'review' && snap.review && <ReviewPopup a={snap.review} onDemo={() => game.showDemo('best')} onContinue={() => game.continueReview()} />}
-      {snap.phase === 'over' && rec.result && <GameOver snap={snap} nav={nav} />}
+      {snap.phase === 'over' && rec.result && (pvp
+        ? <PvpGameOver snap={snap} nav={nav} oppName={oppName} score={score} />
+        : <GameOver snap={snap} nav={nav} />)}
 
-      {modal === 'menu' && <Menu game={game} snap={snap} mistakes={mistakes.length} close={closeModal} nav={nav} open={setModal} />}
+      {modal === 'menu' && <Menu game={game} snap={snap} mistakes={pvp ? null : mistakes.length} close={closeModal} nav={nav} open={setModal} />}
       {modal === 'pause' && (
         <div className="overlay">
           <div style={{ textAlign: 'center', color: '#fff' }}>
@@ -125,12 +152,14 @@ export function GameScreen({ game, nav }: { game: Game; nav: Nav }) {
       {modal === 'info' && (
         <Dialog title="פרטי המשחק" onClose={closeModal}>
           <InfoRow k="שם" v={rec.name} />
-          <InfoRow k="רמת המחשב" v={LEVEL_NAMES[rec.level]} />
-          <InfoRow k="מצב אימון" v={rec.training ? 'פעיל' : 'כבוי'} />
+          {pvp ? <InfoRow k="יריב" v={oppName} /> : <>
+            <InfoRow k="רמת המחשב" v={LEVEL_NAMES[rec.level]} />
+            <InfoRow k="מצב אימון" v={rec.training ? 'פעיל' : 'כבוי'} />
+          </>}
           <InfoRow k="התחלה" v={new Date(rec.createdAt).toLocaleString('he-IL')} />
-          <InfoRow k="פתח" v={rec.starter === 'w' ? 'אתה' : rec.starter === 'b' ? 'המחשב' : '—'} />
+          <InfoRow k="פתח" v={rec.starter === 'w' ? 'אתה' : rec.starter === 'b' ? (pvp ? oppName : 'המחשב') : '—'} />
           <InfoRow k="מהלכים" v={String(rec.turns.length)} />
-          <InfoRow k="טעויות" v={`${mistakes.filter(t => t.analysis!.severity === 'inaccuracy').length} אי-דיוק · ${mistakes.filter(t => t.analysis!.severity === 'mistake').length} טעות · ${mistakes.filter(t => t.analysis!.severity === 'blunder').length} חמורה`} />
+          {!pvp && <InfoRow k="טעויות" v={`${mistakes.filter(t => t.analysis!.severity === 'inaccuracy').length} אי-דיוק · ${mistakes.filter(t => t.analysis!.severity === 'mistake').length} טעות · ${mistakes.filter(t => t.analysis!.severity === 'blunder').length} חמורה`} />}
         </Dialog>
       )}
       {modal === 'mistakes' && (
@@ -211,6 +240,74 @@ function DemoBar({ snap, game }: { snap: Snapshot; game: Game }) {
   );
 }
 
+/** One player's strip in two-player mode. The opponent's strip is turned to face across the table. */
+function PlayerStrip({ side, snap, game, name, wins, losses, pips, theme, controls }: {
+  side: Side; snap: Snapshot; game: Game; name: string; wins: number; losses: number; pips: number;
+  theme: ReturnType<typeof themeById>; controls?: ReactNode;
+}) {
+  const [shake, setShake] = useState(0);
+  const onTurn = snap.turn === side;
+  const toRoll = onTurn && snap.phase === 'await-roll';
+  const playing = onTurn && snap.phase === 'human';
+  const starts = snap.opening?.winner === side;
+  const dark = side === 'b';
+  return (
+    <div style={{ height: 185, display: 'flex', flexDirection: 'column', gap: 6, transform: dark ? 'rotate(180deg)' : undefined }}>
+      <div className={`card pcard ${onTurn && snap.phase !== 'over' ? 'act' : ''}`}>
+        <div className="ph">
+          <span className="dot" style={{ background: dark ? theme.bd.pA : theme.bd.pB, border: `1px solid ${dark ? theme.bd.rimA : theme.bd.rimB}` }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 70 }}>{name}</span>
+          <span className="st">{starts ? 'מתחיל' : onTurn && (toRoll || playing || snap.phase === 'rolling') ? (side === 'w' ? 'תורך' : 'תורו') : ''}</span>
+        </div>
+        <div className="pp"><b>{pips}</b>פיפים</div>
+        <div className="muted" style={{ fontSize: 11, whiteSpace: 'nowrap' }} title="מאזן">{wins} ניצחונות · {losses} הפסדים</div>
+      </div>
+      {controls}
+      <div style={{ flex: 1 }} />
+      {toRoll ? (
+        <button className="u done-btn" style={{ height: 46, background: 'var(--hl)', color: '#3a2a00', fontSize: 18 }} onClick={() => game.roll()}>
+          <IconDice5 size={20} />הטל
+        </button>
+      ) : <>
+        <button className="u muted" style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12.5, opacity: playing && snap.canUndo ? 1 : .4 }}
+          onClick={() => { if (playing) game.undo(); }}>
+          <IconArrowBackUp size={15} />בטל מהלך
+        </button>
+        <button key={shake} className={`u done-btn ${playing && snap.canDone ? '' : 'dim'} ${shake ? 'shake' : ''}`}
+          onClick={() => { if (playing && !game.done()) setShake(n => n + 1); }}>
+          <IconCheck size={18} />סיימתי
+        </button>
+      </>}
+    </div>
+  );
+}
+
+function PvpGameOver({ snap, nav, oppName, score }: { snap: Snapshot; nav: Nav; oppName: string; score: { w: number; b: number; pts: number } }) {
+  const r = snap.record.result!, iWon = r.winner === 'w';
+  const pts = `${r.points} ${r.points === 1 ? 'נקודה' : 'נקודות'}`;
+  return (
+    <div className="overlay" style={{ flexDirection: 'column', justifyContent: 'space-around' }}>
+      <div className="dialog" style={{ width: 460, textAlign: 'center', transform: 'rotate(180deg)' }}>
+        <div style={{ fontSize: 22, fontWeight: 700 }}>{iWon ? 'הפסדת' : 'ניצחת!'}</div>
+        <div className="muted" style={{ fontSize: 14 }}>{KIND[r.kind]} · {pts}{iWon ? ' לאתה' : ''}</div>
+        <div style={{ fontSize: 13, marginTop: 4 }}>המאזן שלך: {score.b} ניצחונות · {score.w} הפסדים</div>
+      </div>
+      <div className="dialog" style={{ width: 500, textAlign: 'center' }}>
+        <div style={{ fontSize: 22, fontWeight: 700 }}>{iWon ? 'ניצחת!' : `${oppName} ניצח`}</div>
+        <div className="muted" style={{ fontSize: 14 }}>{KIND[r.kind]} · {pts}</div>
+        <div style={{ fontSize: 13, margin: '4px 0 10px' }}>
+          מול {oppName}: {score.w} ניצחונות · {score.b} הפסדים · נקודות <span dir="ltr">{score.pts > 0 ? '+' : ''}{score.pts}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+          <button className="u btn primary" style={{ whiteSpace: 'nowrap' }} onClick={() => nav.startNew({ name: '', level: snap.record.level, training: false, opponentName: oppName })}>משחק נוסף מול {oppName}</button>
+          <button className="u btn" style={{ whiteSpace: 'nowrap' }} onClick={() => nav.go({ name: 'replay', id: snap.record.id })}>צפייה חוזרת</button>
+          <button className="u btn" style={{ whiteSpace: 'nowrap' }} onClick={() => nav.go({ name: 'home' })}>מסך הבית</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function GameOver({ snap, nav }: { snap: Snapshot; nav: Nav }) {
   const r = snap.record.result!, won = r.winner === 'w', rating = snap.record.rating;
   return (
@@ -231,7 +328,7 @@ function GameOver({ snap, nav }: { snap: Snapshot; nav: Nav }) {
   );
 }
 
-function Menu({ game, snap, mistakes, close, nav, open }: { game: Game; snap: Snapshot; mistakes: number; close: () => void; nav: Nav; open: (m: Modal) => void }) {
+function Menu({ game, snap, mistakes, close, nav, open }: { game: Game; snap: Snapshot; mistakes: number | null; close: () => void; nav: Nav; open: (m: Modal) => void }) {
   const s = useSettings();
   const mi = (icon: ReactNode, label: string, onClick: () => void, note?: string, badge?: number) => (
     <button className="u mi" onClick={onClick}>
@@ -254,7 +351,7 @@ function Menu({ game, snap, mistakes, close, nav, open }: { game: Game; snap: Sn
             {mi(<IconPlus size={18} />, 'משחק חדש', () => { close(); nav.newGame(); }, 'הנוכחי יישמר כמושהה')}
             {mi(<IconPencil size={18} />, 'שינוי שם המשחק', () => open('rename'))}
             {mi(<IconInfoCircle size={18} />, 'פרטי המשחק', () => open('info'), 'רמה, שעת התחלה, מהלכים')}
-            {mi(<IconAlertTriangle size={18} />, 'הטעויות שלי במשחק', () => open('mistakes'), 'צפייה בכל הטעויות עד כה', mistakes)}
+            {mistakes != null && mi(<IconAlertTriangle size={18} />, 'הטעויות שלי במשחק', () => open('mistakes'), 'צפייה בכל הטעויות עד כה', mistakes)}
             <div className="msec">ניווט</div>
             {mi(<IconHome size={18} />, 'מסך הבית', () => leaveTo({ name: 'home' }), 'המשחק יישמר כמושהה')}
             {mi(<IconHistory size={18} />, 'היסטוריית משחקים', () => leaveTo({ name: 'history' }))}

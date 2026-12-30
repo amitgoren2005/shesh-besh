@@ -3,7 +3,7 @@ import { IconDeviceMobileRotated } from '@tabler/icons-react';
 import { Game } from '../game/controller';
 import type { Level } from '../engine/types';
 import { engine } from '../engine/client';
-import { getGame } from '../store/db';
+import { getGame, getOrCreateOpponent } from '../store/db';
 import { setSettings, useSettings } from '../store/settings';
 import type { GameRecord } from '../store/types';
 import { themeById } from './themes';
@@ -26,9 +26,13 @@ export type Route =
   | { name: 'settings' }
   | { name: 'help' };
 
+export interface NewGameOptions { name: string; level: Level; training: boolean; opponentName?: string }
+
 export interface Nav {
   go: (r: Route) => void;
   newGame: () => void;
+  /** Start a game right away (e.g. "another game against Danny"). */
+  startNew: (o: NewGameOptions) => void;
   resume: (rec: GameRecord) => void;
   back: () => void;
 }
@@ -91,6 +95,7 @@ export function App() {
     go,
     back: () => go(prev.current.name === route.name ? { name: 'home' } : prev.current),
     newGame: () => setShowNew(true),
+    startNew: o => { void create(o); },
     resume: async (rec) => {
       const fresh = (await getGame(rec.id)) ?? rec;
       if (game && game.id === rec.id) { game.resume(); go({ name: 'game' }); return; }
@@ -98,9 +103,15 @@ export function App() {
     },
   };
 
-  const create = (name: string, level: Level, training: boolean) => {
+  const create = async ({ name, level, training, opponentName }: NewGameOptions) => {
     setShowNew(false);
-    setSettings({ lastLevel: level, lastTraining: training });
+    if (opponentName) {
+      const opp = await getOrCreateOpponent(opponentName);
+      setSettings({ lastMode: 'pvp' });
+      startGame(Game.create(name, level, false, opp.id));
+      return;
+    }
+    setSettings({ lastLevel: level, lastTraining: training, lastMode: 'bot' });
     startGame(Game.create(name, level, training));
   };
 
@@ -119,7 +130,7 @@ export function App() {
     <>
       <Stage>
         {screen}
-        {showNew && <NewGameDialog onStart={create} onClose={() => setShowNew(false)} />}
+        {showNew && <NewGameDialog onStart={o => void create(o)} onClose={() => setShowNew(false)} />}
       </Stage>
       <div className="rotate-hint" dir="rtl">
         <IconDeviceMobileRotated size={56} />

@@ -4,6 +4,7 @@ A Hebrew (RTL) backgammon app for one player against the computer, built to make
 
 - **Opponent:** GNU Backgammon's neural-net engine, compiled to WebAssembly and running on the phone. Five levels, from מתחיל (beginner) to אלוף העולם (world class, 2-ply).
 - **Training mode:** every move is graded against the engine's best move. Mistakes get a popup with a 3-level severity, the equity lost, win/Mars odds, Hebrew explanations (shot counts, points, primes, anchors, race, Mars risk) and a ghost-checker demonstration on the board.
+- **Two players, one phone:** put the phone flat on the table between you; the opponent's controls and point numbers face them. Opponents are remembered, and Statistics → מול יריבים shows your results against each opponent (and each computer level), with rename and delete.
 - **Your games:** pause/resume/stop, name a session at any time, game history (search, filter, sort, delete), move-by-move replay, statistics (performance rating, mistakes by severity, luck, results per level).
 - **Look and play:** 8 themes, 6 checker shapes and 8 dice styles to mix and match; board direction; mistake thresholds; sounds; bot speed; backup export/import.
 - **Offline:** runs entirely on the device as an installable web app (PWA) — no App Store, no account, nothing sent anywhere.

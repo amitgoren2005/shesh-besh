@@ -22,9 +22,22 @@ export interface LiveState {
   dice: [number, number] | null;
 }
 
+export type GameMode = 'bot' | 'pvp';
+
+export interface Opponent {
+  id: string;
+  name: string;
+  createdAt: number;
+  lastPlayedAt: number;
+}
+
 export interface GameRecord {
   id: string;
   name: string;
+  /** Missing on games saved before two-player mode existed: treat as 'bot'. */
+  mode?: GameMode;
+  /** Two-player games: the opponent (always the dark checkers, top of the table). */
+  opponentId?: string;
   createdAt: number;
   updatedAt: number;
   level: Level;
@@ -37,3 +50,5 @@ export interface GameRecord {
   result?: { winner: Side; kind: WinKind; points: 1 | 2 | 3 };
   rating?: number | null;
 }
+
+export const gameMode = (g: GameRecord): GameMode => g.mode ?? 'bot';

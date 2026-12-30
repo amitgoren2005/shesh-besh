@@ -4,7 +4,7 @@ import { initialPosition } from '../../game/rules';
 import { LEVEL_NAMES } from '../../engine/types';
 import { listGames } from '../../store/db';
 import { useSettings } from '../../store/settings';
-import type { GameRecord } from '../../store/types';
+import { gameMode, type GameRecord } from '../../store/types';
 import { ratingLabel } from '../../training/analysis';
 import { Board } from '../components/Board';
 import { themeById } from '../themes';
@@ -16,7 +16,7 @@ export function Home({ nav, msg }: { nav: Nav; msg?: string }) {
   const [games, setGames] = useState<GameRecord[] | null>(null);
   useEffect(() => { listGames().then(setGames).catch(() => setGames([])); }, []);
 
-  const paused = games?.find(g => (g.status === 'paused' || g.status === 'active') && g.live);
+  const paused = games?.find(g => g.status === 'paused' || g.status === 'active');
   const finished = games?.filter(g => g.status === 'finished') ?? [];
   const today = new Date().toDateString();
   const todayCount = finished.filter(g => new Date(g.updatedAt).toDateString() === today).length;
@@ -52,7 +52,7 @@ export function Home({ nav, msg }: { nav: Nav; msg?: string }) {
           <div className="metric"><small>דירוג ממוצע</small><b>{avg != null ? avg.toFixed(1) : '—'}</b>{avg != null && <span className="muted" style={{ fontSize: 11 }}> {ratingLabel(avg)}</span>}</div>
         </div>
         <div className="muted" style={{ fontSize: 12.5 }}>
-          {last ? `משחק אחרון: ${last.result?.winner === 'w' ? 'ניצחון' : 'הפסד'} · רמה: ${LEVEL_NAMES[last.level]}` : `רמת המחשב: ${LEVEL_NAMES[s.lastLevel]}`}
+          {last ? `משחק אחרון: ${last.result?.winner === 'w' ? 'ניצחון' : 'הפסד'} · ${gameMode(last) === 'pvp' ? 'שני שחקנים' : `רמה: ${LEVEL_NAMES[last.level]}`}` : `רמת המחשב: ${LEVEL_NAMES[s.lastLevel]}`}
         </div>
         {msg && <div style={{ fontSize: 13, color: 'var(--hl)' }}>{msg}</div>}
       </div>
